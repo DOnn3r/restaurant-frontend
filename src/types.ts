@@ -1,4 +1,4 @@
-export type Role = 'ADMIN' | 'SERVEUR' | 'CUISINIER';
+export type Role = 'ADMIN' | 'SERVEUR' | 'CUISINIER' | 'SERVEUR_CUISINIER';
 export type ItemStatus = 'PENDING' | 'PREPARING' | 'READY' | 'SERVED';
 export type OrderStatus = 'OPEN' | 'PAID' | 'CANCELLED';
 export type Payment = 'CASH' | 'CARD' | 'MVOLA' | 'ORANGE_MONEY' | 'AIRTEL_MONEY' | 'OTHER';
@@ -47,7 +47,7 @@ export interface Stats {
 }
 export interface CartLine { dish: Dish; quantity: number; note: string }
 
-export const ROLE_LABEL: Record<Role, string> = { ADMIN: 'Admin', SERVEUR: 'Serveur', CUISINIER: 'Cuisinier' };
+export const ROLE_LABEL: Record<Role, string> = { ADMIN: 'Admin', SERVEUR: 'Serveur', CUISINIER: 'Cuisinier', SERVEUR_CUISINIER: 'Serveur + Cuisinier' };
 export const PAYMENT_LABEL: Record<Payment, string> = {
   CASH: 'Espèces', CARD: 'Carte', MVOLA: 'MVola', ORANGE_MONEY: 'Orange Money', AIRTEL_MONEY: 'Airtel Money', OTHER: 'Autre',
 };

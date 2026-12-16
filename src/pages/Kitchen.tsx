@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Box, Button, Card, Chip, IconButton, Typography } from '@mui/material';
 import VolumeUpIcon from '@mui/icons-material/VolumeUp';
 import VolumeOffIcon from '@mui/icons-material/VolumeOff';
@@ -11,46 +11,22 @@ import PageHeader from '../components/PageHeader';
 import StatusChip from '../components/StatusChip';
 import { useFetch } from '../hooks';
 import { useToast } from '../toast';
+import { setSoundEnabled, soundEnabled } from '../notifications';
 import { colors } from '../theme';
 import { ItemStatus, Ticket } from '../types';
 
 const LATE_MINUTES = 15;
 
-function beep() {
-  try {
-    const ctx = new AudioContext();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.frequency.value = 880;
-    gain.gain.value = 0.08;
-    osc.start();
-    osc.stop(ctx.currentTime + 0.25);
-  } catch {
-    // audio indisponible : on ignore
-  }
-}
-
 export default function Kitchen() {
   const notify = useToast();
   const { data, error, loading, reload } = useFetch(() => get<Ticket[]>('/kitchen/tickets'), [], 5000);
   const [now, setNow] = useState(Date.now());
-  const [sound, setSound] = useState(true);
-  const known = useRef<Set<number> | null>(null);
+  const [sound, setSound] = useState(soundEnabled);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(id);
   }, []);
-
-  // Bip quand un nouveau plat en attente apparaît (pas au premier chargement).
-  useEffect(() => {
-    if (!data) return;
-    const pending = new Set(data.flatMap((t) => t.items.filter((i) => i.status === 'PENDING').map((i) => i.id)));
-    if (known.current && sound && [...pending].some((id) => !known.current!.has(id))) beep();
-    known.current = pending;
-  }, [data, sound]);
 
   const setStatus = async (ids: number[], status: ItemStatus) => {
     try {
@@ -75,7 +51,7 @@ export default function Kitchen() {
         title="Cuisine"
         subtitle={data ? `${inProgress} bon${inProgress > 1 ? 's' : ''} en cours` : undefined}
         actions={
-          <IconButton onClick={() => setSound((s) => !s)} aria-pressed={sound}
+          <IconButton onClick={() => { setSoundEnabled(!sound); setSound(!sound); }} aria-pressed={sound}
                       aria-label={sound ? 'Désactiver le bip des nouvelles commandes' : 'Activer le bip des nouvelles commandes'}
                       sx={{ border: `1px solid ${colors.line}`, bgcolor: '#fff' }}>
             {sound ? <VolumeUpIcon /> : <VolumeOffIcon />}

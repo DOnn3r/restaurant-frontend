@@ -26,13 +26,14 @@ import { appNameFor } from '../config';
 import { colors } from '../theme';
 import { ROLE_LABEL, Role } from '../types';
 import MobileNav, { NAV_SPACE } from './MobileNav';
+import { useOrderNotifications } from '../notifications';
 
 interface NavItem { to: string; label: string; short?: string; icon: ReactNode; mobileIcon: ReactNode; roles: Role[] }
 
 const NAV: NavItem[] = [
   { to: '/dashboard', label: 'Tableau de bord', short: 'Accueil', icon: <SpaceDashboardIcon />, mobileIcon: <SpaceDashboardOutlinedIcon />, roles: ['ADMIN'] },
-  { to: '/tables', label: 'Service en salle', short: 'Salle', icon: <TableRestaurantIcon />, mobileIcon: <TableRestaurantOutlinedIcon />, roles: ['SERVEUR', 'ADMIN'] },
-  { to: '/kitchen', label: 'Cuisine', icon: <SoupKitchenIcon />, mobileIcon: <SoupKitchenOutlinedIcon />, roles: ['CUISINIER', 'ADMIN'] },
+  { to: '/tables', label: 'Service en salle', short: 'Salle', icon: <TableRestaurantIcon />, mobileIcon: <TableRestaurantOutlinedIcon />, roles: ['SERVEUR', 'SERVEUR_CUISINIER', 'ADMIN'] },
+  { to: '/kitchen', label: 'Cuisine', icon: <SoupKitchenIcon />, mobileIcon: <SoupKitchenOutlinedIcon />, roles: ['CUISINIER', 'SERVEUR_CUISINIER', 'ADMIN'] },
   { to: '/admin/menu', label: 'Carte', icon: <MenuBookIcon />, mobileIcon: <MenuBookOutlinedIcon />, roles: ['ADMIN'] },
   { to: '/admin/history', label: 'Historique', icon: <ReceiptLongIcon />, mobileIcon: <ReceiptLongOutlinedIcon />, roles: ['ADMIN'] },
   { to: '/admin/expenses', label: 'Dépenses', icon: <PaymentsIcon />, mobileIcon: <PaymentsOutlinedIcon />, roles: ['ADMIN'] },
@@ -45,15 +46,17 @@ const MOBILE_TABS: Record<Role, { left: string[]; right: string[] }> = {
   ADMIN: { left: ['/dashboard', '/kitchen'], right: ['/admin/menu'] },
   SERVEUR: { left: ['/tables'], right: [] },
   CUISINIER: { left: ['/kitchen'], right: [] },
+  SERVEUR_CUISINIER: { left: ['/tables'], right: ['/kitchen'] },
 };
 /** Rôles qui voient le bouton « + » (nouvelle commande → choisir une table). */
-const CAN_ORDER: Role[] = ['SERVEUR', 'ADMIN'];
+const CAN_ORDER: Role[] = ['SERVEUR', 'SERVEUR_CUISINIER', 'ADMIN'];
 
 const WIDTH = 260;
 
 export default function AppShell() {
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
+  useOrderNotifications(user);
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up('md'));
   const appName = appNameFor(user?.role);

@@ -30,9 +30,9 @@ function Home() {
 }
 
 const ADMIN: Role[] = ['ADMIN'];
-const SERVICE: Role[] = ['SERVEUR', 'ADMIN'];
-const KITCHEN: Role[] = ['CUISINIER', 'ADMIN'];
-const ALL: Role[] = ['ADMIN', 'SERVEUR', 'CUISINIER'];
+const SERVICE: Role[] = ['SERVEUR', 'SERVEUR_CUISINIER', 'ADMIN'];
+const KITCHEN: Role[] = ['CUISINIER', 'SERVEUR_CUISINIER', 'ADMIN'];
+const ALL: Role[] = ['ADMIN', 'SERVEUR', 'CUISINIER', 'SERVEUR_CUISINIER'];
 
 export default function App() {
   return (

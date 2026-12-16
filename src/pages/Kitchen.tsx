@@ -16,6 +16,28 @@ import { colors } from '../theme';
 import { ItemStatus, Ticket } from '../types';
 
 const LATE_MINUTES = 15;
+/** Des plats créés à moins de 2 s d'écart sur une même commande font partie du même envoi. */
+const SAME_SEND_MS = 2000;
+
+interface Batch extends Ticket { key: string; sentAt: number; addition: boolean }
+
+function toBatches(tickets: Ticket[]): Batch[] {
+  return tickets.flatMap((t) => {
+    const batches: Batch[] = [];
+    const sorted = [...t.items].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id);
+    for (const item of sorted) {
+      const at = new Date(item.createdAt).getTime();
+      const last = batches[batches.length - 1];
+      if (last && at - last.sentAt <= SAME_SEND_MS) last.items.push(item);
+      else {
+        // Un ajout : envoyé après l'ouverture de la commande (même si les premiers plats sont déjà servis).
+        const addition = at - new Date(t.createdAt).getTime() > SAME_SEND_MS;
+        batches.push({ ...t, items: [item], key: `${t.orderId}-${item.id}`, sentAt: at, addition });
+      }
+    }
+    return batches;
+  });
+}
 
 export default function Kitchen() {
   const notify = useToast();
@@ -38,9 +60,10 @@ export default function Kitchen() {
     }
   };
 
+  // Premier envoyé, premier préparé ; les envois terminés passent à la fin.
   const tickets = useMemo(() => {
-    const active = (t: Ticket) => t.items.some((i) => i.status !== 'READY');
-    return [...(data ?? [])].sort((a, b) => Number(active(b)) - Number(active(a)) || a.createdAt.localeCompare(b.createdAt));
+    const active = (t: Batch) => t.items.some((i) => i.status !== 'READY');
+    return toBatches(data ?? []).sort((a, b) => Number(active(b)) - Number(active(a)) || a.sentAt - b.sentAt);
   }, [data]);
 
   const inProgress = tickets.filter((t) => t.items.some((i) => i.status !== 'READY')).length;
@@ -63,20 +86,22 @@ export default function Kitchen() {
         <EmptyState title="Aucune commande en cours" text="Les nouvelles commandes apparaissent ici automatiquement." />
       ) : (
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', alignItems: 'start' }}>
-          {tickets.map((t) => {
+          {tickets.map((t, index) => {
             const open = t.items.filter((i) => i.status !== 'READY');
             const allReady = open.length === 0;
-            const oldest = Math.min(...(open.length ? open : t.items).map((i) => new Date(i.createdAt).getTime()));
-            const minutes = Math.max(0, Math.floor((now - oldest) / 60000));
+            const minutes = Math.max(0, Math.floor((now - t.sentAt) / 60000));
+            const time = new Date(t.sentAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
             const late = !allReady && minutes >= LATE_MINUTES;
             const pendingIds = t.items.filter((i) => i.status === 'PENDING').map((i) => i.id);
             const preparingIds = t.items.filter((i) => i.status === 'PREPARING').map((i) => i.id);
             return (
-              <Card key={t.orderId} sx={{ p: 2, borderTop: `6px solid ${allReady ? colors.line : late ? colors.cassis : colors.green}`, opacity: allReady ? 0.75 : 1 }}>
+              <Card key={t.key} sx={{ p: 2, borderTop: `6px solid ${allReady ? colors.line : late ? colors.cassis : colors.green}`, opacity: allReady ? 0.75 : 1 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1.5 }}>
                   <Box>
-                    <Typography variant="h5" component="h2">{t.tableLabel}</Typography>
-                    <Typography variant="body2" color="text.secondary">Serveur : {t.serverName}</Typography>
+                    <Typography variant="h5" component="h2">
+                      {!allReady && `${index + 1}. `}{t.tableLabel}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">{time} · {t.serverName}{t.addition ? ' · Ajout' : ''}</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                   <IconButton onClick={() => printKitchenTicket(t)} aria-label={`Imprimer le bon de ${t.tableLabel}`} size="small">

@@ -225,7 +225,7 @@ export default function TableOrder() {
                   <Box sx={{ mt: 0.5 }}><StatusChip status={i.status} /></Box>
                 </Box>
                 <Typography sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{money(i.lineTotal)}</Typography>
-                {i.status === 'READY' && <Button size="small" variant="contained" color="secondary" onClick={() => markServed(i.id)}>Servi</Button>}
+                {i.status !== 'SERVED' && <Button size="small" variant="contained" color="secondary" onClick={() => markServed(i.id)}>Servi</Button>}
                 {(i.status === 'PENDING' || user?.role === 'ADMIN') && i.status !== 'SERVED' && (
                   <IconButton onClick={() => removeItem(i.id)} aria-label={`Retirer ${i.dishName} de la commande`}><DeleteOutlineIcon /></IconButton>
                 )}

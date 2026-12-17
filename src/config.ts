@@ -15,7 +15,7 @@ const plain = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 const compact = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
 
 /** Ariary : pas de centimes, symbole « Ar » (Intl afficherait « MGA »). */
-export const money = (n: number): string => (CURRENCY === 'MGA' ? `${plain.format(Math.round(n))} Ar` : formatter.format(n));
+export const money = (n: number): string => (CURRENCY === 'MGA' ? `${plain.format(Math.round(n))} Ar (${plain.format(Math.round(n) * 5)} Fmg)` : formatter.format(n));
 export const moneyCompact = (n: number): string => compact.format(n);
 
 export const dateTime = (iso: string): string =>

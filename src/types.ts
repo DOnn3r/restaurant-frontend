@@ -38,7 +38,10 @@ export interface Bill {
   taxRate: number; moneyScale: number;
 }
 export interface Ticket { orderId: number; tableLabel: string; serverName: string; createdAt: string; items: OrderItem[] }
-export interface Expense { id: number; label: string; category: string; amount: number; date: string }
+export interface Expense {
+  id: number; label: string; category: string; amount: number; date: string;
+  paidFromCash: boolean;
+}
 export interface Stats {
   revenue: number; expenses: number; profit: number; orders: number; averageTicket: number;
   discounts: number; tips: number; tax: number;

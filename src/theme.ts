@@ -11,6 +11,10 @@ export const colors = {
   line: '#DADFDB',
   bg: '#F5F6F4',
   muted: '#515651',
+  cassisDeep: '#4D1F42', // texte sur cassis doux
+  amber: '#B7791F',      // avertissement : bientôt en retard
+  amberSoft: '#FFF3D6',
+  amberText: '#7A4B00',
 };
 
 const display = "'Fraunces Variable', Georgia, serif";
@@ -45,14 +49,16 @@ const theme = createTheme({
     },
     MuiButton: {
       defaultProps: { disableElevation: true },
-      styleOverrides: { root: { minHeight: 48, borderRadius: 8 } }, // guide de style : 48 px minimum
+      styleOverrides: { root: { minHeight: 48, borderRadius: 10, fontSize: '0.95rem' }, sizeLarge: { minHeight: 52, fontSize: '1rem' } },
     },
-    MuiIconButton: { styleOverrides: { root: { minWidth: 48, minHeight: 48 } } },
+    MuiIconButton: { styleOverrides: { root: { minWidth: 44, minHeight: 44 } } },
     MuiCard: {
       defaultProps: { variant: 'outlined' },
       styleOverrides: { root: { borderRadius: 12, borderColor: colors.line } },
     },
-    MuiChip: { styleOverrides: { root: { borderRadius: 6, fontWeight: 700 } } },
+    MuiChip: { styleOverrides: { root: { borderRadius: 999, fontWeight: 700 } } },
+    MuiOutlinedInput: { styleOverrides: { root: { backgroundColor: '#fff' }, input: { minHeight: '1.4375em' } } },
+    MuiTooltip: { defaultProps: { arrow: true } },
     MuiDialog: { styleOverrides: { paper: { borderRadius: 14 } } },
     MuiTableCell: { styleOverrides: { head: { fontWeight: 800, color: colors.muted } } },
   },

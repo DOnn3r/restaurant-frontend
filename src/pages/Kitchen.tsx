@@ -1,41 +1,40 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Button, Card, Chip, IconButton, Typography } from '@mui/material';
 import PrintIcon from '@mui/icons-material/Print';
 import VolumeUpIcon from '@mui/icons-material/VolumeUp';
 import VolumeOffIcon from '@mui/icons-material/VolumeOff';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import LocalFireDepartmentIcon from '@mui/icons-material/LocalFireDepartment';
 import SendIcon from '@mui/icons-material/Send';
-import WarningAmberIcon from '@mui/icons-material/WarningAmber';
-import ScheduleIcon from '@mui/icons-material/Schedule';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
 import { errMsg, get, http } from '../api';
-import { durationLabel, minutesSince } from '../config';
-import { useFetch, useNow } from '../hooks';
+import { useFetch } from '../hooks';
 import { printKitchenTicket } from '../print';
 import { setSoundEnabled, soundEnabled } from '../notifications';
-import { enablePush, pushSupported } from '../push';
 import { useToast } from '../toast';
 import { colors } from '../theme';
 import EmptyState from '../components/EmptyState';
 import { ErrorBanner, Loading } from '../components/Loading';
+import NotificationSwitch from '../components/NotificationSwitch';
 import PageHeader from '../components/PageHeader';
+import { NAV_SPACE } from '../components/MobileNav';
 import { ItemStatus, OrderItem, Ticket } from '../types';
 
 /** Des plats créés à moins de 2 s d'écart sur une même commande font partie du même envoi. */
 const SAME_SEND_MS = 2000;
-/** Au-delà, un bon est « en retard » (badge cassis). */
+const WARN_MINUTES = 10;
 const LATE_MINUTES = 15;
+const UNDO_MS = 8000;
+const TOUCH = 52; // mains occupées : gros boutons
 
 interface Batch extends Ticket { key: string; sentAt: number; addition: boolean }
-interface KitchenSummary { sentToday: number }
-
-const inKitchen = (i: OrderItem) => i.status === 'PENDING' || i.status === 'PREPARING';
+interface Undo { text: string; previous: Map<number, ItemStatus> }
 
 function toBatches(tickets: Ticket[]): Batch[] {
   return tickets.flatMap((t) => {
     const batches: Batch[] = [];
-    // Seuls les plats à préparer restent à l'écran : un plat envoyé à la salle disparaît.
-    const sorted = t.items.filter(inKitchen).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id);
+    const sorted = [...t.items].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id);
     for (const item of sorted) {
       const at = new Date(item.createdAt).getTime();
       const last = batches[batches.length - 1];
@@ -50,171 +49,186 @@ function toBatches(tickets: Ticket[]): Batch[] {
   });
 }
 
+function Counter({ label, value, color, bg }: { label: string; value: number; color: string; bg: string }) {
+  return (
+    <Card sx={{ flex: '1 1 0', minWidth: 0, px: { xs: 1.5, sm: 2 }, py: 1.25, bgcolor: bg, boxShadow: 'none' }}>
+      <Typography component="p" sx={{ fontSize: { xs: '1.6rem', sm: '2rem' }, fontWeight: 800, lineHeight: 1.1, color }}>{value}</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 700, color }}>{label}</Typography>
+    </Card>
+  );
+}
+
 export default function Kitchen() {
-  const { data, error, loading, reload } = useFetch(() => get<Ticket[]>('/kitchen/tickets'), [], 5000);
-  const summary = useFetch(() => get<KitchenSummary>('/kitchen/summary'), [], 10000);
-  const [sound, setSound] = useState(soundEnabled);
-  const [busy, setBusy] = useState<Set<number>>(new Set());
   const notify = useToast();
-  const now = useNow();
-  const tickets = useMemo(() => toBatches(data ?? []).sort((a, b) => a.sentAt - b.sentAt), [data]);
+  const { data, error, loading, reload } = useFetch(() => get<Ticket[]>('/kitchen/tickets'), [], 5000);
+  const [sound, setSound] = useState(soundEnabled);
+  const [now, setNow] = useState(Date.now());
+  const [busy, setBusy] = useState<Set<number>>(new Set()); // évite les doubles touchers
+  const [undo, setUndo] = useState<Undo | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout>>();
 
-  const lines = tickets.flatMap((t) => t.items);
-  const toLaunch = lines.filter((i) => i.status === 'PENDING').length;
-  const preparing = lines.filter((i) => i.status === 'PREPARING').length;
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => { clearInterval(id); clearTimeout(undoTimer.current); };
+  }, []);
 
-  // Total par plat à préparer, les plus demandés d'abord.
-  const totals = useMemo(() => {
-    const sum = new Map<string, number>();
-    tickets.forEach((t) => t.items.forEach((i) => sum.set(i.dishName, (sum.get(i.dishName) ?? 0) + i.quantity)));
-    return [...sum].sort((a, b) => b[1] - a[1]);
-  }, [tickets]);
-
-  const activate = () => enablePush()
-    .then(() => notify('Notifications activées sur cet appareil', 'info'))
-    .catch(() => notify('Activation impossible. Vérifiez les autorisations du navigateur.', 'info'));
-
-  /** Change l'état de plusieurs plats d'un coup ; renvoie ceux qui ont réussi. */
-  const setStatus = async (items: OrderItem[], status: ItemStatus): Promise<OrderItem[]> => {
-    setBusy((b) => new Set([...b, ...items.map((i) => i.id)]));
-    const done: OrderItem[] = [];
+  const setStatus = useCallback(async (ids: number[], status: ItemStatus) => {
+    setBusy((s) => new Set([...s, ...ids]));
     try {
-      await Promise.all(items.map(async (i) => {
-        await http.patch(`/kitchen/items/${i.id}/status`, { status });
-        done.push(i);
-      }));
+      await Promise.all(ids.map((id) => http.patch(`/kitchen/items/${id}/status`, { status })));
+      return true;
     } catch (e) {
       notify(errMsg(e), 'error');
+      return false;
     } finally {
-      setBusy((b) => { const n = new Set(b); items.forEach((i) => n.delete(i.id)); return n; });
-      await Promise.all([reload(), summary.reload()]);
+      await reload();
+      setBusy((s) => { const n = new Set(s); ids.forEach((id) => n.delete(id)); return n; });
     }
-    return done;
+  }, [notify, reload]);
+
+  /** « Envoyé » : le plat part en salle et disparaît de l'écran. « Annuler » le remet pendant 8 secondes. */
+  const send = async (items: OrderItem[], tableLabel: string) => {
+    const previous = new Map(items.map((i) => [i.id, i.status] as const));
+    if (!(await setStatus(items.map((i) => i.id), 'READY'))) return;
+    clearTimeout(undoTimer.current);
+    const text = items.length === 1 ? `${items[0].quantity} × ${items[0].dishName} envoyé (${tableLabel})` : `${items.length} plats envoyés (${tableLabel})`;
+    setUndo({ text, previous });
+    undoTimer.current = setTimeout(() => setUndo(null), UNDO_MS);
   };
 
-  const launch = async (t: Batch, items: OrderItem[]) => {
-    const done = await setStatus(items, 'PREPARING');
-    if (done.length > 0) {
-      notify(`${done.length > 1 ? `${done.length} plats lancés` : `${done[0].dishName} lancé`} (${t.tableLabel})`, 'info',
-        { label: 'Annuler', onClick: () => { void setStatus(done, 'PENDING'); } });
-    }
+  const cancelUndo = async () => {
+    if (!undo) return;
+    clearTimeout(undoTimer.current);
+    const groups = new Map<ItemStatus, number[]>();
+    undo.previous.forEach((st, id) => groups.set(st, [...(groups.get(st) ?? []), id]));
+    setUndo(null);
+    for (const [st, ids] of groups) await setStatus(ids, st);
   };
 
-  const send = async (t: Batch, items: OrderItem[]) => {
-    const done = await setStatus(items, 'READY');
-    if (done.length > 0) {
-      const what = done.length > 1 ? `${done.length} plats envoyés` : `${done[0].dishName} × ${done[0].quantity} envoyé`;
-      notify(`${what} à la salle (${t.tableLabel})`, 'success',
-        { label: 'Annuler', onClick: () => { void setStatus(done, 'PREPARING'); } });
-    }
-  };
+  const all = useMemo(() => data ?? [], [data]);
+  // Les plats déjà envoyés (READY) ne s'affichent plus : seuls ceux à faire restent.
+  const batches = useMemo(() => {
+    const open = all.map((t) => ({ ...t, items: t.items.filter((i) => i.toKitchen && (i.status === 'PENDING' || i.status === 'PREPARING')) })).filter((t) => t.items.length > 0);
+    return toBatches(open).sort((a, b) => a.sentAt - b.sentAt);
+  }, [all]);
+
+  const count = (s: ItemStatus) => all.reduce((n, t) => n + t.items.filter((i) => i.status === s).length, 0);
+  // Total par plat, les plus demandés d'abord.
+  const totals = useMemo(() => {
+    const sum = new Map<string, number>();
+    batches.forEach((t) => t.items.forEach((i) => sum.set(i.dishName, (sum.get(i.dishName) ?? 0) + i.quantity)));
+    return [...sum].sort((a, b) => b[1] - a[1]);
+  }, [batches]);
 
   return (
     <>
       <PageHeader
         title="Cuisine"
-        subtitle="Seuls les plats à préparer restent à l'écran. Un plat envoyé disparaît."
+        subtitle={data ? `${batches.length} bon${batches.length > 1 ? 's' : ''} en cours. Un plat envoyé disparaît de l'écran.` : undefined}
         actions={
-          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-            {pushSupported && <Button variant="outlined" onClick={activate} sx={{ minHeight: 52 }}>Activer les notifications</Button>}
+          <>
+            <NotificationSwitch />
             <IconButton onClick={() => { setSoundEnabled(!sound); setSound(!sound); }} aria-pressed={sound}
-                        aria-label={sound ? 'Désactiver le son' : 'Activer le son'} sx={{ width: 52, height: 52, border: `1px solid ${colors.line}`, bgcolor: '#fff' }}>
+                        aria-label={sound ? 'Désactiver le son' : 'Activer le son'} sx={{ width: 48, height: 48, border: `1px solid ${colors.line}`, bgcolor: '#fff' }}>
               {sound ? <VolumeUpIcon /> : <VolumeOffIcon />}
             </IconButton>
-          </Box>
+          </>
         }
       />
       <ErrorBanner message={error} />
 
-      <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(3, 1fr)', mb: 2 }} aria-label="Résumé de la cuisine">
-        {[
-          { n: toLaunch, label: 'À lancer', soft: false },
-          { n: preparing, label: 'En préparation', soft: true },
-          { n: summary.data?.sentToday ?? 0, label: "Envoyés aujourd'hui", soft: false },
-        ].map((k) => (
-          <Card key={k.label} sx={{ p: 1.5, bgcolor: k.soft ? colors.greenSoft : '#fff' }}>
-            <Typography sx={{ fontSize: '1.7rem', fontWeight: 800, lineHeight: 1.1 }}>{k.n}</Typography>
-            <Typography sx={{ fontWeight: 700, fontSize: '0.9rem' }}>{k.label}</Typography>
-          </Card>
-        ))}
-      </Box>
+      {data && (
+        <Box sx={{ display: 'flex', gap: 1.5, mb: 2.5 }} role="status" aria-label="Résumé des plats">
+          <Counter label="À faire" value={count('PENDING')} color={colors.black} bg="#fff" />
+          <Counter label="Commencés" value={count('PREPARING')} color={colors.greenDark} bg={colors.greenSoft} />
+          <Counter label="Envoyés, à servir" value={count('READY')} color={colors.cassis} bg={colors.cassisSoft} />
+        </Box>
+      )}
 
-      {loading && !data ? <Loading /> : tickets.length === 0 ? (
-        <EmptyState title="Aucune commande en cours" text="Les nouvelles commandes apparaissent ici automatiquement." />
+      {loading && !data ? <Loading /> : batches.length === 0 ? (
+        <EmptyState title="Rien à préparer" text="Les nouvelles commandes apparaissent ici automatiquement, avec un bip et une notification." />
       ) : (
         <>
-          <Box aria-label="Total à préparer" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2 }}>
-            {totals.map(([name, q]) => <Chip key={name} label={`${q} × ${name}`} sx={{ fontWeight: 700, fontSize: '1rem' }} />)}
-          </Box>
+          {totals.length > 1 && (
+            <Box aria-label="Total à préparer" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2 }}>
+              {totals.map(([name, q]) => <Chip key={name} label={`${q} × ${name}`} sx={{ fontWeight: 700, bgcolor: '#fff', border: `1px solid ${colors.line}` }} />)}
+            </Box>
+          )}
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', alignItems: 'start' }}>
-            {tickets.map((t, index) => {
-              const minutes = minutesSince(new Date(t.sentAt).toISOString(), now);
+            {batches.map((t, index) => {
+              const minutes = Math.max(0, Math.floor((now - t.sentAt) / 60000));
               const late = minutes >= LATE_MINUTES;
-              const pending = t.items.filter((i) => i.status === 'PENDING');
-              const cooking = t.items.filter((i) => i.status === 'PREPARING');
+              const warn = !late && minutes >= WARN_MINUTES;
+              const time = new Date(t.sentAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+              const border = late ? colors.cassis : warn ? colors.amber : colors.green;
+              const items = [...t.items].sort((a, b) => a.id - b.id);
               return (
-                <Card key={t.key} sx={{ overflow: 'hidden', borderTop: `6px solid ${late ? colors.cassis : colors.green}` }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1.5 }}>
-                    <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                      <Typography variant="h5" component="h2">
+                <Card key={t.key} component="article" aria-label={`${t.tableLabel}, ${minutes} minutes${late ? ', en retard' : ''}`}
+                      sx={{ p: 0, overflow: 'hidden', borderTop: `6px solid ${border}` }}>
+                  <Box sx={{ p: 2, pb: 1.25, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="h5" component="h2" sx={{ lineHeight: 1.15 }}>
                         <Box component="span" sx={{ color: colors.muted, mr: 0.75 }}>{index + 1}.</Box>{t.tableLabel}
                       </Typography>
-                      <Typography variant="body2" color="text.secondary" component="div" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-                        {new Date(t.sentAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · {t.serverName}
-                        {t.addition && <Chip size="small" label="Ajout" sx={{ bgcolor: colors.cassisSoft, color: colors.cassis, height: 22 }} />}
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                        {time} · {t.serverName}
+                        {t.addition && <Chip size="small" label="Ajout" sx={{ ml: 1, height: 22, bgcolor: colors.cassisSoft, color: colors.cassisDeep }} />}
                       </Typography>
                     </Box>
-                    <Chip
-                      icon={late ? <WarningAmberIcon /> : <ScheduleIcon />}
-                      label={late ? `En retard · ${durationLabel(minutes)}` : durationLabel(minutes)}
-                      sx={late ? { bgcolor: colors.cassis, color: '#fff', '& .MuiChip-icon': { color: '#fff' } }
-                               : { bgcolor: colors.greenSoft, color: colors.greenDark, '& .MuiChip-icon': { color: 'inherit' } }}
-                    />
-                    <IconButton onClick={() => printKitchenTicket(t)} aria-label={`Imprimer le bon de ${t.tableLabel}`} sx={{ width: 48, height: 48 }}>
-                      <PrintIcon />
-                    </IconButton>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
+                      <IconButton onClick={() => printKitchenTicket(t)} aria-label={`Imprimer le bon de ${t.tableLabel}`}><PrintIcon /></IconButton>
+                      <Chip icon={late ? <WarningAmberIcon /> : <AccessTimeIcon />} label={late ? `En retard · ${minutes} min` : `${minutes} min`}
+                            sx={{
+                              '& .MuiChip-icon': { color: 'inherit' },
+                              ...(late ? { bgcolor: colors.cassis, color: '#fff' } : warn ? { bgcolor: colors.amberSoft, color: colors.amberText } : { bgcolor: colors.greenSoft, color: colors.greenDark }),
+                            }} />
+                    </Box>
                   </Box>
 
-                  {t.items.map((i) => (
-                    <Box key={i.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.5, py: 1.25, borderTop: `1px solid ${colors.line}` }}>
-                      <Box aria-label={`Quantité ${i.quantity}`} sx={{ minWidth: 40, height: 40, borderRadius: 1.5, bgcolor: colors.black, color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '1.2rem' }}>
-                        {i.quantity}
-                      </Box>
-                      <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                        <Typography sx={{ fontSize: '1.1rem', fontWeight: 800 }}>{i.dishName}</Typography>
-                        {i.status === 'PREPARING' && <Typography variant="body2" sx={{ color: colors.greenDark, fontWeight: 700 }}>En préparation</Typography>}
-                        {i.note && (
-                          <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, mt: 0.5, px: 1, py: 0.25, borderRadius: 1, bgcolor: colors.cassisSoft, color: colors.cassis, fontWeight: 700 }}>
-                            <ChatBubbleOutlineIcon sx={{ fontSize: 16 }} /> {i.note}
+                  <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+                    {items.map((i) => (
+                      <Box component="li" key={i.id} sx={{ px: 2, py: 1.5, borderTop: `1px solid ${colors.line}` }}>
+                        <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
+                          <Box aria-hidden sx={{ flexShrink: 0, minWidth: 44, height: 44, px: 0.5, borderRadius: 1.5, display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '1.35rem', bgcolor: colors.black, color: '#fff' }}>
+                            {i.quantity}
                           </Box>
-                        )}
+                          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                            <Typography sx={{ fontWeight: 800, fontSize: '1.15rem', lineHeight: 1.25 }}>
+                              <Box component="span" sx={{ position: 'absolute', left: -9999 }}>{i.quantity} ×</Box>{i.dishName}
+                            </Typography>
+                            {i.status === 'PREPARING' && <Typography variant="body2" sx={{ fontWeight: 700, color: colors.greenDark }}>En préparation</Typography>}
+                            {i.note && (
+                              <Box sx={{ mt: 0.5, display: 'flex', gap: 0.75, alignItems: 'flex-start', p: 0.75, borderRadius: 1, bgcolor: colors.cassisSoft, color: colors.cassisDeep }}>
+                                <ChatBubbleOutlineIcon sx={{ fontSize: 18, mt: '2px' }} aria-hidden />
+                                <Typography variant="body2" sx={{ fontWeight: 700 }}>{i.note}</Typography>
+                              </Box>
+                            )}
+                          </Box>
+                        </Box>
+                        <Box sx={{ mt: 1.25, display: 'grid', gridTemplateColumns: i.status === 'PENDING' ? '1fr 1.2fr' : '1fr', gap: 1 }}>
+                          {i.status === 'PENDING' && (
+                            <Button variant="outlined" startIcon={<LocalFireDepartmentIcon />} disabled={busy.has(i.id)}
+                                    onClick={() => setStatus([i.id], 'PREPARING')} aria-label={`Commencer ${i.dishName}`}
+                                    sx={{ minHeight: TOUCH, borderWidth: 2, '&:hover': { borderWidth: 2 } }}>
+                              Commencer
+                            </Button>
+                          )}
+                          <Button variant="contained" startIcon={<SendIcon />} disabled={busy.has(i.id)}
+                                  onClick={() => void send([i], t.tableLabel)} aria-label={`Envoyer ${i.dishName} à la salle`}
+                                  sx={{ minHeight: TOUCH, fontSize: '1rem' }}>
+                            Envoyé
+                          </Button>
+                        </Box>
                       </Box>
-                      {i.status === 'PENDING' ? (
-                        <Button variant="outlined" startIcon={<LocalFireDepartmentIcon />} disabled={busy.has(i.id)}
-                                onClick={() => launch(t, [i])} sx={{ minHeight: 52, minWidth: 124, fontWeight: 800 }}>
-                          Lancer
-                        </Button>
-                      ) : (
-                        <Button variant="contained" startIcon={<SendIcon />} disabled={busy.has(i.id)}
-                                onClick={() => send(t, [i])} sx={{ minHeight: 52, minWidth: 124, fontWeight: 800 }}>
-                          Envoyé
-                        </Button>
-                      )}
-                    </Box>
-                  ))}
+                    ))}
+                  </Box>
 
-                  {(pending.length > 1 || cooking.length > 1) && (
-                    <Box sx={{ display: 'grid', gap: 1, p: 1.5, bgcolor: colors.bg, borderTop: `1px solid ${colors.line}` }}>
-                      {pending.length > 1 && (
-                        <Button variant="outlined" startIcon={<LocalFireDepartmentIcon />} onClick={() => launch(t, pending)} sx={{ minHeight: 52, fontWeight: 800 }}>
-                          Tout lancer ({pending.length})
-                        </Button>
-                      )}
-                      {cooking.length > 1 && (
-                        <Button variant="contained" startIcon={<SendIcon />} onClick={() => send(t, cooking)} sx={{ minHeight: 52, fontWeight: 800 }}>
-                          Tout envoyer ({cooking.length})
-                        </Button>
-                      )}
+                  {items.length > 1 && (
+                    <Box sx={{ p: 2, pt: 1.5, borderTop: `1px solid ${colors.line}`, bgcolor: colors.bg }}>
+                      <Button variant="contained" fullWidth startIcon={<SendIcon />} disabled={items.some((i) => busy.has(i.id))}
+                              onClick={() => void send(items, t.tableLabel)} sx={{ minHeight: TOUCH }}>
+                        Tout envoyer ({items.length})
+                      </Button>
                     </Box>
                   )}
                 </Card>
@@ -222,6 +236,18 @@ export default function Kitchen() {
             })}
           </Box>
         </>
+      )}
+
+      {undo && (
+        <Box role="status" sx={{
+          position: 'fixed', zIndex: (t) => t.zIndex.snackbar, left: '50%', transform: 'translateX(-50%)',
+          bottom: { xs: `calc(${NAV_SPACE} + 8px)`, md: 24 }, width: 'min(92vw, 520px)',
+          display: 'flex', alignItems: 'center', gap: 1, p: 0.75, pl: 2, borderRadius: 3,
+          bgcolor: colors.black, color: '#fff', boxShadow: '0 8px 24px rgba(0,0,0,.3)',
+        }}>
+          <Typography sx={{ flexGrow: 1, fontWeight: 700, fontSize: '0.95rem' }}>{undo.text}</Typography>
+          <Button onClick={() => void cancelUndo()} sx={{ color: '#fff', border: '1px solid rgba(255,255,255,.5)', minHeight: 44 }}>Annuler</Button>
+        </Box>
       )}
     </>
   );

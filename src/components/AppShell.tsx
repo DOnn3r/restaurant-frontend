@@ -28,8 +28,8 @@ import { ROLE_LABEL, Role } from '../types';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
 import MobileNav, { NAV_SPACE } from './MobileNav';
-import CurrencySwitch from './CurrencySwitch';
 import { useOrderNotifications } from '../notifications';
+import NotificationSwitch from './NotificationSwitch';
 
 interface NavItem { to: string; label: string; short?: string; icon: ReactNode; mobileIcon: ReactNode; roles: Role[] }
 
@@ -102,8 +102,9 @@ export default function AppShell() {
         <Typography sx={{ fontWeight: 700 }}>{user?.fullName}</Typography>
         <Chip size="small" label={user ? ROLE_LABEL[user.role] : ''}
               sx={{ mt: 0.5, mb: 1.5, bgcolor: colors.cassis, color: '#fff' }} />
-        <Typography variant="body2" sx={{ color: 'rgba(255,255,255,.7)', mb: 0.75 }}>Monnaie</Typography>
-        <Box sx={{ mb: 1.5 }}><CurrencySwitch dark fullWidth /></Box>
+        {user && user.role !== 'SERVEUR' && (
+          <Box sx={{ mb: 1 }}><NotificationSwitch light fullWidth /></Box>
+        )}
         <Button fullWidth startIcon={<LogoutIcon />} onClick={logout}
                 sx={{ color: '#fff', justifyContent: 'flex-start', border: '1px solid rgba(255,255,255,.3)' }}>
           Se déconnecter

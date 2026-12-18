@@ -5,8 +5,8 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { colors } from '../theme';
-import CurrencySwitch from './CurrencySwitch';
 import { ROLE_LABEL, Role } from '../types';
+import NotificationSwitch from './NotificationSwitch';
 
 export interface MobileTab { to: string; label: string; icon: ReactNode }
 export interface MobileMoreItem { to: string; label: string; icon: ReactNode }
@@ -48,7 +48,7 @@ function Tab({ active, label, icon, to, onClick }: { active: boolean; label: str
       }}
     >
       {icon}
-      <Typography component="span" sx={{ fontSize: '0.75rem', lineHeight: 1.2, fontWeight: active ? 800 : 600, color: 'inherit' }}>
+      <Typography component="span" sx={{ fontSize: '0.72rem', lineHeight: 1.2, fontWeight: active ? 800 : 600, color: 'inherit' }}>
         {label}
       </Typography>
     </ButtonBase>
@@ -126,10 +126,7 @@ export default function MobileNav({ left, right = [], action, more, user, onLogo
             })}
           </List>
         )}
-        <Box sx={{ px: 3, pb: 1.5 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>Monnaie des montants</Typography>
-          <CurrencySwitch fullWidth />
-        </Box>
+        {user && user.role !== 'SERVEUR' && <Box sx={{ px: 2, pt: 1 }}><NotificationSwitch fullWidth /></Box>}
         <Box sx={{ p: 2, pt: 1 }}>
           <ListItemButton
             onClick={() => { setOpen(false); onLogout(); }}

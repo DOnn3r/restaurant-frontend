@@ -8,19 +8,16 @@ export interface User { id: number; username: string; fullName: string; role: Ro
 export interface Dish {
   id: number; name: string; description: string | null; price: number;
   category: string; ingredients: string[]; available: boolean;
-  /** false = servi directement (nems, sambos…), sans passer par la cuisine. */
-  kitchen: boolean;
 }
 export interface TableView {
   id: number; label: string; seats: number; occupied: boolean;
   orderId: number | null; total: number; readyCount: number;
-  serverId: number | null; serverName: string | null; openedAt: string | null;
 }
 export interface OrderItem {
   id: number; dishId: number | null; dishName: string; unitPrice: number; quantity: number;
   note: string | null; status: ItemStatus; createdAt: string; lineTotal: number;
-  /** false = plat servi directement, jamais affiché en cuisine. */
-  kitchen: boolean;
+  /** false = plat servi directement (nems, sambos…) : jamais affiché en cuisine. */
+  toKitchen: boolean;
 }
 export interface Order {
   id: number; tableId: number; tableLabel: string; serverName: string; status: OrderStatus;
@@ -41,12 +38,10 @@ export interface Bill {
   taxRate: number; moneyScale: number;
 }
 export interface Ticket { orderId: number; tableLabel: string; serverName: string; createdAt: string; items: OrderItem[] }
-export interface Expense { id: number; label: string; category: string; amount: number; date: string; paidFromCash: boolean }
+export interface Expense { id: number; label: string; category: string; amount: number; date: string }
 export interface Stats {
   revenue: number; expenses: number; profit: number; orders: number; averageTicket: number;
   discounts: number; tips: number; tax: number;
-  /** Période précédente de même durée (pour les « +9 % »). */
-  previousRevenue: number; previousExpenses: number; previousOrders: number;
   days: { date: string; revenue: number; expenses: number }[];
   topDishes: { name: string; quantity: number; revenue: number }[];
   payments: { method: Payment; amount: number }[];

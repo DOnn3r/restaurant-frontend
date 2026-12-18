@@ -25,7 +25,10 @@ import { useAuth } from '../auth';
 import { appNameFor } from '../config';
 import { colors } from '../theme';
 import { ROLE_LABEL, Role } from '../types';
+import BarChartIcon from '@mui/icons-material/BarChart';
+import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
 import MobileNav, { NAV_SPACE } from './MobileNav';
+import CurrencySwitch from './CurrencySwitch';
 import { useOrderNotifications } from '../notifications';
 
 interface NavItem { to: string; label: string; short?: string; icon: ReactNode; mobileIcon: ReactNode; roles: Role[] }
@@ -35,6 +38,8 @@ const NAV: NavItem[] = [
   { to: '/tables', label: 'Service en salle', short: 'Salle', icon: <TableRestaurantIcon />, mobileIcon: <TableRestaurantOutlinedIcon />, roles: ['SERVEUR', 'SERVEUR_CUISINIER', 'ADMIN'] },
   { to: '/kitchen', label: 'Cuisine', icon: <SoupKitchenIcon />, mobileIcon: <SoupKitchenOutlinedIcon />, roles: ['CUISINIER', 'SERVEUR_CUISINIER', 'ADMIN'] },
   { to: '/admin/menu', label: 'Carte', icon: <MenuBookIcon />, mobileIcon: <MenuBookOutlinedIcon />, roles: ['ADMIN'] },
+  { to: '/admin/sales', label: 'Ventes', icon: <BarChartIcon />, mobileIcon: <BarChartIcon />, roles: ['ADMIN'] },
+  { to: '/admin/cash', label: 'Caisse', icon: <PointOfSaleIcon />, mobileIcon: <PointOfSaleIcon />, roles: ['ADMIN'] },
   { to: '/admin/history', label: 'Historique', icon: <ReceiptLongIcon />, mobileIcon: <ReceiptLongOutlinedIcon />, roles: ['ADMIN'] },
   { to: '/admin/expenses', label: 'Dépenses', icon: <PaymentsIcon />, mobileIcon: <PaymentsOutlinedIcon />, roles: ['ADMIN'] },
   { to: '/admin/tables', label: 'Gérer les tables', icon: <TableBarIcon />, mobileIcon: <TableBarOutlinedIcon />, roles: ['ADMIN'] },
@@ -97,6 +102,8 @@ export default function AppShell() {
         <Typography sx={{ fontWeight: 700 }}>{user?.fullName}</Typography>
         <Chip size="small" label={user ? ROLE_LABEL[user.role] : ''}
               sx={{ mt: 0.5, mb: 1.5, bgcolor: colors.cassis, color: '#fff' }} />
+        <Typography variant="body2" sx={{ color: 'rgba(255,255,255,.7)', mb: 0.75 }}>Monnaie</Typography>
+        <Box sx={{ mb: 1.5 }}><CurrencySwitch dark fullWidth /></Box>
         <Button fullWidth startIcon={<LogoutIcon />} onClick={logout}
                 sx={{ color: '#fff', justifyContent: 'flex-start', border: '1px solid rgba(255,255,255,.3)' }}>
           Se déconnecter

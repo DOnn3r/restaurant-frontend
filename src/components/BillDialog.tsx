@@ -9,9 +9,9 @@ import PrintIcon from '@mui/icons-material/Print';
 import { errMsg, get, http } from '../api';
 import { useAuth } from '../auth';
 import {
-  PayLine, computeTotals, discountError, effectiveAmounts, parseAmount, paymentsValid, roundTo,
+  PayLine, computeTotals, discountError, effectiveAmounts, parseAmount, parseNumber, paymentsValid, roundTo,
 } from '../checkout';
-import { dateTime, money } from '../config';
+import { currencyLabel, dateTime, money, toInput } from '../config';
 import { getPaperWidth, PaperWidth, printBill, setPaperWidth } from '../print';
 import { useToast } from '../toast';
 import { Bill, DiscountType, PAYMENT_LABEL, Payment } from '../types';
@@ -61,7 +61,8 @@ export default function BillDialog({ orderId, open, onClose, onPaid }: Props) {
     get<Bill>(`/orders/${orderId}/bill`).then(setBill).catch((e) => setError(errMsg(e)));
   }, [open, orderId]);
 
-  const discountValue = parseAmount(discountText);
+  // Un pourcentage reste un pourcentage ; un montant est saisi dans la devise choisie.
+  const discountValue = discountType === 'PERCENT' ? parseNumber(discountText) : parseAmount(discountText);
   const dError = bill ? discountError(bill, discountType, discountValue) : null;
   const totals = useMemo(
     () => (bill ? computeTotals(bill, discountType, dError ? 0 : discountValue, parseAmount(tipText)) : null),
@@ -87,7 +88,7 @@ export default function BillDialog({ orderId, open, onClose, onPaid }: Props) {
     setLines((ls) => {
       const current = effectiveAmounts(ls, totals.due, bill.moneyScale);
       const last = ls.length - 1;
-      const next = ls.map((l, k) => (k === last ? { ...l, amount: String(current[last]) } : l));
+      const next = ls.map((l, k) => (k === last ? { ...l, amount: toInput(current[last]) } : l));
       return [...next, { method: 'CARD', amount: '' }];
     });
   };
@@ -149,7 +150,7 @@ export default function BillDialog({ orderId, open, onClose, onPaid }: Props) {
                   <TextField size="small" value={discountText} onChange={(e) => setDiscountText(e.target.value)}
                              inputProps={{ inputMode: 'decimal', 'aria-label': 'Valeur de la remise' }}
                              error={!!dError} helperText={dError ?? undefined} sx={{ flexGrow: 1 }}
-                             InputProps={discountType === 'PERCENT' ? { endAdornment: <InputAdornment position="end">%</InputAdornment> } : undefined} />
+                             InputProps={{ endAdornment: <InputAdornment position="end">{discountType === 'PERCENT' ? '%' : currencyLabel()}</InputAdornment> }} />
                 </Box>
                 {discountValue > 0 && (
                   <TextField size="small" fullWidth label="Motif (facultatif)" value={discountReason}
@@ -158,7 +159,7 @@ export default function BillDialog({ orderId, open, onClose, onPaid }: Props) {
               </Box>
             )}
 
-            <TextField size="small" fullWidth label="Pourboire (facultatif)" value={tipText}
+            <TextField size="small" fullWidth label={`Pourboire (facultatif, ${currencyLabel()})`} value={tipText}
                        onChange={(e) => setTipText(e.target.value)} inputProps={{ inputMode: 'decimal' }} sx={{ mb: 2 }} />
 
             {(totals.discount > 0 || totals.tip > 0 || totals.tax > 0) && (
@@ -200,7 +201,7 @@ export default function BillDialog({ orderId, open, onClose, onPaid }: Props) {
                               Reste : <strong>{money(Math.max(amounts[i] ?? 0, 0))}</strong>
                             </Typography>
                           ) : (
-                            <TextField size="small" label="Montant" value={l.amount} sx={{ flexGrow: 1 }}
+                            <TextField size="small" label={`Montant (${currencyLabel()})`} value={l.amount} sx={{ flexGrow: 1 }}
                                        onChange={(e) => setLine(i, { amount: e.target.value })}
                                        inputProps={{ inputMode: 'decimal' }} />
                           )}
@@ -221,7 +222,7 @@ export default function BillDialog({ orderId, open, onClose, onPaid }: Props) {
                 )}
                 {cashTotal > 0 && (
                   <Box sx={{ mb: 2 }}>
-                    <TextField size="small" fullWidth label="Espèces reçues (facultatif)" value={receivedText}
+                    <TextField size="small" fullWidth label={`Espèces reçues (facultatif, ${currencyLabel()})`} value={receivedText}
                                onChange={(e) => setReceivedText(e.target.value)} inputProps={{ inputMode: 'decimal' }} />
                     {received > 0 && (
                       <Typography sx={{ mt: 1, fontWeight: 700 }} color={change < 0 ? 'error' : undefined}>

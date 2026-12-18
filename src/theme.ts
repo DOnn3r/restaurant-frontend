@@ -45,9 +45,9 @@ const theme = createTheme({
     },
     MuiButton: {
       defaultProps: { disableElevation: true },
-      styleOverrides: { root: { minHeight: 44, borderRadius: 8 } },
+      styleOverrides: { root: { minHeight: 48, borderRadius: 8 } }, // guide de style : 48 px minimum
     },
-    MuiIconButton: { styleOverrides: { root: { minWidth: 44, minHeight: 44 } } },
+    MuiIconButton: { styleOverrides: { root: { minWidth: 48, minHeight: 48 } } },
     MuiCard: {
       defaultProps: { variant: 'outlined' },
       styleOverrides: { root: { borderRadius: 12, borderColor: colors.line } },

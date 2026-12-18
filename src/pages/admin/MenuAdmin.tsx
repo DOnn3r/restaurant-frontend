@@ -7,7 +7,7 @@ import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { errMsg, get, http } from '../../api';
-import { money } from '../../config';
+import { currencyLabel, fromDisplay, money, toInput } from '../../config';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import EmptyState from '../../components/EmptyState';
 import { ErrorBanner, Loading } from '../../components/Loading';
@@ -23,14 +23,15 @@ export const DISH_CATEGORIES = ['Snacks', 'Grillade', 'Soupes', 'Mine sao', 'Boi
 interface FormState { name: string; price: string; category: string; description: string; ingredients: string[]; available: boolean }
 const empty: FormState = { name: '', price: '', category: '', description: '', ingredients: [], available: true };
 
-const parsePrice = (s: string) => parseFloat(s.replace(',', '.'));
+// Saisi en Ar ou en Fmg selon le choix de l'utilisateur ; le serveur reçoit toujours des Ariary.
+const parsePrice = (s: string) => fromDisplay(parseFloat(s.replace(/\s/g, '').replace(',', '.')));
 
 function DishDialog({ dish, onClose, onSaved }: {
   dish: Dish | 'new'; onClose: () => void; onSaved: () => void;
 }) {
   const notify = useToast();
   const [f, setF] = useState<FormState>(dish === 'new' ? empty : {
-    name: dish.name, price: String(dish.price), category: dish.category,
+    name: dish.name, price: toInput(dish.price), category: dish.category,
     description: dish.description ?? '', ingredients: dish.ingredients, available: dish.available,
   });
   const [touched, setTouched] = useState(false);
@@ -40,7 +41,7 @@ function DishDialog({ dish, onClose, onSaved }: {
   const price = parsePrice(f.price);
   const errors = {
     name: f.name.trim() ? '' : 'Donnez un nom au plat',
-    price: Number.isFinite(price) && price >= 0 ? '' : 'Entrez un prix, par exemple 12,50',
+    price: Number.isFinite(price) && price >= 0 ? '' : `Entrez un prix, par exemple ${toInput(3500)} ${currencyLabel()}`,
     category: f.category.trim() ? '' : 'Choisissez une catégorie',
   };
   const valid = !errors.name && !errors.price && !errors.category;
@@ -80,7 +81,7 @@ function DishDialog({ dish, onClose, onSaved }: {
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
           <TextField label="Prix" value={f.price} onChange={(e) => set('price', e.target.value)} required
                      inputMode="decimal" error={touched && !!errors.price} helperText={touched ? errors.price : ' '}
-                     InputProps={{ endAdornment: <InputAdornment position="end">{money(0).replace(/[\d\s,.\u00a0]/g, '')}</InputAdornment> }} />
+                     InputProps={{ endAdornment: <InputAdornment position="end">{currencyLabel()}</InputAdornment> }} />
           <TextField select label="Catégorie" value={f.category} onChange={(e) => set('category', e.target.value)} required
                      error={touched && !!errors.category} helperText={touched ? errors.category : ' '}>
             {DISH_CATEGORIES.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}

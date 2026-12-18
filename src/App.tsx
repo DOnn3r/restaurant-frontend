@@ -2,6 +2,7 @@ import { ReactElement } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth, homeFor } from './auth';
 import { Role } from './types';
+import { useCurrency } from './hooks';
 import { Loading } from './components/Loading';
 import AppShell from './components/AppShell';
 import Login from './pages/Login';
@@ -12,6 +13,8 @@ import Dashboard from './pages/admin/Dashboard';
 import MenuAdmin from './pages/admin/MenuAdmin';
 import TablesAdmin from './pages/admin/TablesAdmin';
 import Expenses from './pages/admin/Expenses';
+import Sales from './pages/admin/Sales';
+import Cash from './pages/admin/Cash';
 import History from './pages/admin/History';
 import Staff from './pages/admin/Staff';
 
@@ -35,6 +38,7 @@ const KITCHEN: Role[] = ['CUISINIER', 'SERVEUR_CUISINIER', 'ADMIN'];
 const ALL: Role[] = ['ADMIN', 'SERVEUR', 'CUISINIER', 'SERVEUR_CUISINIER'];
 
 export default function App() {
+  useCurrency(); // redessine toute l'interface quand l'utilisateur bascule Ar / Fmg
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
@@ -48,6 +52,8 @@ export default function App() {
         <Route path="/admin/tables" element={<Guard roles={ADMIN}><TablesAdmin /></Guard>} />
         <Route path="/admin/expenses" element={<Guard roles={ADMIN}><Expenses /></Guard>} />
         <Route path="/admin/history" element={<Guard roles={ADMIN}><History /></Guard>} />
+        <Route path="/admin/sales" element={<Guard roles={ADMIN}><Sales /></Guard>} />
+        <Route path="/admin/cash" element={<Guard roles={ADMIN}><Cash /></Guard>} />
         <Route path="/admin/staff" element={<Guard roles={ADMIN}><Staff /></Guard>} />
       </Route>
       <Route path="*" element={<Home />} />

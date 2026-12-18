@@ -7,20 +7,21 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import SearchIcon from '@mui/icons-material/Search';
 import SendIcon from '@mui/icons-material/Send';
 import ReceiptIcon from '@mui/icons-material/Receipt';
 import { errMsg, get, http } from '../api';
 import { useAuth } from '../auth';
-import { money } from '../config';
+import { durationLabel, minutesSince, money } from '../config';
 import BillDialog from '../components/BillDialog';
 import ConfirmDialog from '../components/ConfirmDialog';
 import EmptyState from '../components/EmptyState';
 import { ErrorBanner, Loading } from '../components/Loading';
 import PageHeader from '../components/PageHeader';
 import StatusChip from '../components/StatusChip';
-import { useFetch } from '../hooks';
+import { useFetch, useNow } from '../hooks';
 import { useToast } from '../toast';
 import { colors } from '../theme';
 import { CartLine, Dish, Order, TableView } from '../types';
@@ -33,6 +34,7 @@ export default function TableOrder() {
   const { user } = useAuth();
   const theme = useTheme();
   const wide = useMediaQuery(theme.breakpoints.up('md'));
+  const now = useNow();
 
   const tableQ = useFetch(() => get<TableView>(`/tables/${tableId}`), [tableId]);
   const dishesQ = useFetch(() => get<Dish[]>('/dishes'), []);
@@ -154,6 +156,7 @@ export default function TableOrder() {
                               '&:hover': { borderColor: colors.green } }}>
               <Box sx={{ minWidth: 0 }}>
                 <Typography sx={{ fontWeight: 800 }}>{d.name}</Typography>
+                <Typography variant="body2" sx={{ color: colors.muted, fontWeight: 700 }}>{d.kitchen ? 'Cuisine' : 'Servi directement'}</Typography>
                 {d.ingredients.length > 0 && (
                   <Typography variant="body2" color="text.secondary" noWrap>{d.ingredients.join(', ')}</Typography>
                 )}
@@ -222,11 +225,18 @@ export default function TableOrder() {
                 <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                   <Typography sx={{ fontWeight: 700 }}>{i.quantity} × {i.dishName}</Typography>
                   {i.note && <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>{i.note}</Typography>}
-                  <Box sx={{ mt: 0.5 }}><StatusChip status={i.status} /></Box>
+                  <Box sx={{ mt: 0.5 }}><StatusChip status={i.status} kitchen={i.kitchen} /></Box>
                 </Box>
                 <Typography sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{money(i.lineTotal)}</Typography>
-                {i.status !== 'SERVED' && <Button size="small" variant="contained" color="secondary" onClick={() => markServed(i.id)}>Servi</Button>}
-                {(i.status === 'PENDING' || user?.role === 'ADMIN') && i.status !== 'SERVED' && (
+                {i.status === 'PREPARING' && (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: colors.muted, textAlign: 'right', maxWidth: 110 }}>
+                    <LockOutlinedIcon fontSize="small" /><Typography variant="body2">La cuisine l'a lancé</Typography>
+                  </Box>
+                )}
+                {(i.status === 'READY' || (i.status === 'PENDING' && !i.kitchen)) && (
+                  <Button variant="contained" color="secondary" onClick={() => markServed(i.id)} sx={{ minHeight: 48, minWidth: 80, fontWeight: 800 }}>Servi</Button>
+                )}
+                {(i.status === 'PENDING' || (user?.role === 'ADMIN' && i.status !== 'SERVED')) && (
                   <IconButton onClick={() => removeItem(i.id)} aria-label={`Retirer ${i.dishName} de la commande`}><DeleteOutlineIcon /></IconButton>
                 )}
               </Box>
@@ -253,7 +263,7 @@ export default function TableOrder() {
       <Button component={RouterLink} to="/tables" startIcon={<ArrowBackIcon />} sx={{ mb: 1 }}>Toutes les tables</Button>
       <PageHeader
         title={table?.label ?? 'Table'}
-        subtitle={table ? `${table.seats} couvert${table.seats > 1 ? 's' : ''}${order ? ` · Serveur : ${order.serverName}` : ''}` : undefined}
+        subtitle={table ? `${table.seats} couvert${table.seats > 1 ? 's' : ''}${order ? ` · Serveur : ${order.serverName} · ouverte depuis ${durationLabel(minutesSince(order.createdAt, now))}` : ''}` : undefined}
       />
       <ErrorBanner message={tableQ.error ?? dishesQ.error} />
 

@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import {
-  Alert, Autocomplete, Box, Button, Card, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton,
+  Alert, Autocomplete, Box, Checkbox, FormControlLabel, Button, Card, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { errMsg, get, http } from '../../api';
-import { money, shortDate, ymd } from '../../config';
+import { currencyLabel, fromDisplay, money, shortDate, toInput, ymd } from '../../config';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import EmptyState from '../../components/EmptyState';
 import { ErrorBanner, Loading } from '../../components/Loading';
@@ -25,17 +25,18 @@ function ExpenseDialog({ expense, categories, onClose, onSaved }: {
   const notify = useToast();
   const [label, setLabel] = useState(expense === 'new' ? '' : expense.label);
   const [category, setCategory] = useState(expense === 'new' ? '' : expense.category);
-  const [amount, setAmount] = useState(expense === 'new' ? '' : String(expense.amount));
+  const [amount, setAmount] = useState(expense === 'new' ? '' : toInput(expense.amount));
+  const [fromCash, setFromCash] = useState(expense === 'new' ? false : expense.paidFromCash);
   const [date, setDate] = useState(expense === 'new' ? ymd(new Date()) : expense.date);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const value = parseFloat(amount.replace(',', '.'));
+  const value = fromDisplay(parseFloat(amount.replace(/\s/g, '').replace(',', '.'))); // saisi en Ar ou Fmg, envoyé en Ariary
   const valid = label.trim() !== '' && category.trim() !== '' && Number.isFinite(value) && value > 0 && date !== '';
 
   const save = async () => {
     setBusy(true);
     try {
-      const body = { label: label.trim(), category: category.trim(), amount: value, date };
+      const body = { label: label.trim(), category: category.trim(), amount: value, date, paidFromCash: fromCash };
       if (expense === 'new') await http.post('/expenses', body); else await http.put(`/expenses/${expense.id}`, body);
       notify(expense === 'new' ? 'Dépense enregistrée' : 'Dépense modifiée');
       onSaved();
@@ -54,7 +55,10 @@ function ExpenseDialog({ expense, categories, onClose, onSaved }: {
         <TextField label="Libellé" value={label} onChange={(e) => setLabel(e.target.value)} autoFocus required placeholder="Livraison légumes, facture électricité…" />
         <Autocomplete freeSolo options={categories} inputValue={category} onInputChange={(_, v) => setCategory(v)}
                       renderInput={(p) => <TextField {...p} label="Catégorie" required />} />
-        <TextField label="Montant" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" required />
+        <TextField label={`Montant (${currencyLabel()})`} value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" required />
+        <FormControlLabel
+          control={<Checkbox checked={fromCash} onChange={(e) => setFromCash(e.target.checked)} />}
+          label="Payée avec l'argent de la caisse (déduite à la clôture)" />
         <TextField label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} InputLabelProps={{ shrink: true }} required />
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>

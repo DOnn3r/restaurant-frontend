@@ -1,4 +1,5 @@
 import type { Bill, DiscountType, Payment } from './types';
+import { fromDisplay } from './config';
 
 /** Calculs de l'encaissement. Ils reproduisent ceux du serveur (arrondi au demi supérieur) ; le serveur reste l'autorité. */
 
@@ -13,10 +14,15 @@ export interface Totals {
 
 export interface PayLine { method: Payment; amount: string }
 
-/** Nombre saisi (virgule ou point, espaces ignorés) ; vide ou invalide = 0. */
-export function parseAmount(s: string): number {
+/** Nombre brut saisi (virgule ou point, espaces ignorés) ; vide ou invalide = 0. */
+export function parseNumber(s: string): number {
   const n = Number(s.replace(/\s/g, '').replace(',', '.'));
   return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** Montant saisi dans la devise choisie (Ar ou Fmg), converti en Ariary pour le calcul et le serveur. */
+export function parseAmount(s: string): number {
+  return fromDisplay(parseNumber(s));
 }
 
 export function roundTo(n: number, scale: number): number {

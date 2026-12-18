@@ -46,5 +46,6 @@ Autres commandes : `npm run build` (vérification TypeScript + build), `npm run 
 
 ## Configuration
 
-- `VITE_CURRENCY` (variable de build, `CURRENCY` dans `.env`) : devise affichée.
+- **Monnaie : Ariary ou Fmg, au choix de l'utilisateur.** Le sélecteur « Ar | Fmg » est dans le menu latéral (ordinateur) et dans la feuille « Profil » (téléphone). Le choix est mémorisé sur l'appareil. 1 Ar = 5 Fmg. Le serveur travaille toujours en Ariary : le choix change seulement l'affichage et la saisie (carte, dépenses, caisse, encaissement).
+- `VITE_CURRENCY` (variable de build, `CURRENCY` dans `.env`) : `MGA` (défaut, l'utilisateur peut basculer vers Fmg), `FMG` (démarre en Fmg, bascule possible), ou un code ISO fixe (`EUR`, `XOF`…) qui désactive le sélecteur.
 - Thème et couleurs : `src/theme.ts`. Navigation : `src/components/AppShell.tsx` (bureau) et `src/components/MobileNav.tsx` (mobile).

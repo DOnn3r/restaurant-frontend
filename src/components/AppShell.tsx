@@ -1,10 +1,9 @@
-import { ReactNode } from 'react';
-import { Link as RouterLink, Outlet, useLocation } from 'react-router-dom';
+import { ReactNode, useState } from 'react';
+import { Outlet } from 'react-router-dom';
 import {
-  AppBar, Box, Button, Chip, Drawer, List, ListItemButton, ListItemIcon, ListItemText,
+  AppBar, Box, Drawer,
   Toolbar, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
-import LogoutIcon from '@mui/icons-material/Logout';
 import SpaceDashboardIcon from '@mui/icons-material/SpaceDashboard';
 import TableRestaurantIcon from '@mui/icons-material/TableRestaurant';
 import SoupKitchenIcon from '@mui/icons-material/SoupKitchen';
@@ -24,12 +23,11 @@ import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import { useAuth } from '../auth';
 import { appNameFor } from '../config';
 import { colors } from '../theme';
-import { ROLE_LABEL, Role } from '../types';
+import { Role } from '../types';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
-import NotificationSwitch from './NotificationSwitch';
+import SideNav, { RAIL_WIDTH, SIDE_WIDTH, SideItem } from './SideNav';
 import MobileNav, { NAV_SPACE } from './MobileNav';
-import CurrencySwitch from './CurrencySwitch';
 import { useOrderNotifications } from '../notifications';
 
 interface NavItem { to: string; label: string; short?: string; icon: ReactNode; mobileIcon: ReactNode; roles: Role[] }
@@ -57,11 +55,9 @@ const MOBILE_TABS: Record<Role, { left: string[]; right: string[] }> = {
 /** Rôles qui voient le bouton « + » (nouvelle commande → choisir une table). */
 const CAN_ORDER: Role[] = ['SERVEUR', 'SERVEUR_CUISINIER', 'ADMIN'];
 
-const WIDTH = 260;
 
 export default function AppShell() {
   const { user, logout } = useAuth();
-  const { pathname } = useLocation();
   useOrderNotifications(user);
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up('md'));
@@ -71,48 +67,25 @@ export default function AppShell() {
   const tabsFor = (paths: string[]) =>
     paths.flatMap((p) => items.filter((n) => n.to === p)).map((n) => ({ to: n.to, label: n.short ?? n.label, icon: n.mobileIcon }));
 
-  const panel = (
-    <Box component="nav" aria-label="Navigation principale"
-         sx={{ width: WIDTH, height: '100vh', maxHeight: '100dvh', bgcolor: colors.black, color: '#fff', display: 'flex', flexDirection: 'column' }}>
-      <Box sx={{ px: 3, py: 2.5, flexShrink: 0 }}>
-        <Typography sx={{ fontFamily: "'Fraunces Variable', serif", fontWeight: 600, fontSize: '1.6rem' }}>
-          {appName}
-        </Typography>
-        <Typography variant="body2" sx={{ color: 'rgba(255,255,255,.7)' }}>Gestion de restaurant</Typography>
-      </Box>
-      <List sx={{ px: 1.5, flexGrow: 1, minHeight: 0, overflowY: 'auto' }}>
-        {items.map((n) => {
-          const selected = pathname === n.to || pathname.startsWith(n.to + '/');
-          return (
-            <ListItemButton
-              key={n.to} component={RouterLink} to={n.to} selected={selected}
-              aria-current={selected ? 'page' : undefined}
-              sx={{
-                borderRadius: 1, mb: 0.5, minHeight: 48, color: 'rgba(255,255,255,.88)',
-                '&.Mui-selected': { bgcolor: colors.green, color: '#fff', boxShadow: `inset 4px 0 0 ${colors.cassis}` },
-                '&.Mui-selected:hover, &:hover': { bgcolor: colors.greenDark },
-              }}
-            >
-              <ListItemIcon sx={{ color: 'inherit', minWidth: 40 }}>{n.icon}</ListItemIcon>
-              <ListItemText primary={n.label} primaryTypographyProps={{ fontWeight: 700 }} />
-            </ListItemButton>
-          );
-        })}
-      </List>
-      <Box sx={{ p: 2, flexShrink: 0, borderTop: '1px solid rgba(255,255,255,.14)', bgcolor: colors.black }}>
-        <Typography variant="body2" sx={{ color: 'rgba(255,255,255,.7)', mb: 0.75 }}>Montants affichés en</Typography>
-        <Box sx={{ mb: 1.5 }}><CurrencySwitch dark fullWidth /></Box>
-        {user && user.role !== 'SERVEUR' && <Box sx={{ mb: 1.5 }}><NotificationSwitch light fullWidth /></Box>}
-        <Typography sx={{ fontWeight: 700 }}>{user?.fullName}</Typography>
-        <Chip size="small" label={user ? ROLE_LABEL[user.role] : ''}
-              sx={{ mt: 0.5, mb: 1, bgcolor: colors.cassis, color: '#fff' }} />
-        <Button fullWidth startIcon={<LogoutIcon />} onClick={logout}
-                sx={{ color: '#fff', justifyContent: 'flex-start', border: '1px solid rgba(255,255,255,.3)' }}>
-          Se déconnecter
-        </Button>
-      </Box>
-    </Box>
-  );
+  const pick = (...paths: string[]): SideItem[] =>
+    paths.flatMap((p) => items.filter((n) => n.to === p)).map((n) => ({ to: n.to, label: n.label, icon: n.icon, roles: n.roles }));
+  const groups = [
+    { items: pick('/dashboard') },
+    { title: 'Service', items: pick('/tables', '/kitchen') },
+    { title: 'Argent', items: pick('/admin/sales', '/admin/cash', '/admin/history', '/admin/expenses') },
+    { title: 'Gestion', items: pick('/admin/menu', '/admin/tables', '/admin/staff') },
+  ].filter((g) => g.items.length > 0);
+  const wide = useMediaQuery(theme.breakpoints.up('lg'));
+  const [railPref, setRailPref] = useState<boolean | null>(() => {
+    try { const v = localStorage.getItem('sidebar'); return v === 'rail' ? true : v === 'full' ? false : null; } catch { return null; }
+  });
+  const rail = railPref ?? !wide;
+  const toggleRail = () => {
+    setRailPref(!rail);
+    try { localStorage.setItem('sidebar', rail ? 'full' : 'rail'); } catch { /* sans stockage : réglage non retenu */ }
+  };
+  const width = rail ? RAIL_WIDTH : SIDE_WIDTH;
+  const panel = user ? <SideNav groups={groups} user={user} rail={rail} onToggle={toggleRail} onLogout={logout} /> : null;
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh' }}>
@@ -123,7 +96,7 @@ export default function AppShell() {
       </Box>
 
       {desktop ? (
-        <Drawer variant="permanent" sx={{ width: WIDTH, flexShrink: 0, '& .MuiDrawer-paper': { width: WIDTH, border: 0 } }}>
+        <Drawer variant="permanent" sx={{ width, flexShrink: 0, '& .MuiDrawer-paper': { width, border: 0, overflow: 'hidden', transition: 'width .15s' } }}>
           {panel}
         </Drawer>
       ) : (

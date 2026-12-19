@@ -27,6 +27,7 @@ import { colors } from '../theme';
 import { ROLE_LABEL, Role } from '../types';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
+import NotificationSwitch from './NotificationSwitch';
 import MobileNav, { NAV_SPACE } from './MobileNav';
 import CurrencySwitch from './CurrencySwitch';
 import { useOrderNotifications } from '../notifications';
@@ -72,14 +73,14 @@ export default function AppShell() {
 
   const panel = (
     <Box component="nav" aria-label="Navigation principale"
-         sx={{ width: WIDTH, height: '100%', bgcolor: colors.black, color: '#fff', display: 'flex', flexDirection: 'column' }}>
-      <Box sx={{ px: 3, py: 3 }}>
+         sx={{ width: WIDTH, height: '100vh', maxHeight: '100dvh', bgcolor: colors.black, color: '#fff', display: 'flex', flexDirection: 'column' }}>
+      <Box sx={{ px: 3, py: 2.5, flexShrink: 0 }}>
         <Typography sx={{ fontFamily: "'Fraunces Variable', serif", fontWeight: 600, fontSize: '1.6rem' }}>
           {appName}
         </Typography>
         <Typography variant="body2" sx={{ color: 'rgba(255,255,255,.7)' }}>Gestion de restaurant</Typography>
       </Box>
-      <List sx={{ px: 1.5, flexGrow: 1 }}>
+      <List sx={{ px: 1.5, flexGrow: 1, minHeight: 0, overflowY: 'auto' }}>
         {items.map((n) => {
           const selected = pathname === n.to || pathname.startsWith(n.to + '/');
           return (
@@ -98,12 +99,13 @@ export default function AppShell() {
           );
         })}
       </List>
-      <Box sx={{ p: 2.5, borderTop: '1px solid rgba(255,255,255,.14)' }}>
+      <Box sx={{ p: 2, flexShrink: 0, borderTop: '1px solid rgba(255,255,255,.14)', bgcolor: colors.black }}>
         <Typography variant="body2" sx={{ color: 'rgba(255,255,255,.7)', mb: 0.75 }}>Montants affichés en</Typography>
-        <Box sx={{ mb: 2 }}><CurrencySwitch dark fullWidth /></Box>
+        <Box sx={{ mb: 1.5 }}><CurrencySwitch dark fullWidth /></Box>
+        {user && user.role !== 'SERVEUR' && <Box sx={{ mb: 1.5 }}><NotificationSwitch light fullWidth /></Box>}
         <Typography sx={{ fontWeight: 700 }}>{user?.fullName}</Typography>
         <Chip size="small" label={user ? ROLE_LABEL[user.role] : ''}
-              sx={{ mt: 0.5, mb: 1.5, bgcolor: colors.cassis, color: '#fff' }} />
+              sx={{ mt: 0.5, mb: 1, bgcolor: colors.cassis, color: '#fff' }} />
         <Button fullWidth startIcon={<LogoutIcon />} onClick={logout}
                 sx={{ color: '#fff', justifyContent: 'flex-start', border: '1px solid rgba(255,255,255,.3)' }}>
           Se déconnecter

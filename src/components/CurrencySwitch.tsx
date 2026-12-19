@@ -17,10 +17,10 @@ export default function CurrencySwitch({ dark = false, fullWidth = false }: { da
           key={c} value={c} aria-label={c === 'MGA' ? 'Ariary' : 'Franc malgache'}
           sx={{
             minHeight: 44, px: 2, fontWeight: 800, ...light,
-            '&.Mui-selected, &.Mui-selected:hover': dark ? { bgcolor: '#fff', color: '#111' } : undefined,
+            '&.Mui-selected, &.Mui-selected:hover': dark ? { bgcolor: '#35604A', color: '#fff' } : undefined,
           }}
         >
-          {c === 'MGA' ? 'Ar' : 'Fmg'}
+          {currency === c ? '✓ ' : ''}{c === 'MGA' ? 'Ariary' : 'Fmg'}
         </ToggleButton>
       ))}
     </ToggleButtonGroup>
